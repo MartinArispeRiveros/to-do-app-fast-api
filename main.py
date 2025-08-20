@@ -1,0 +1,158 @@
+from fastapi import FastAPI, HTTPException, Depends, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+from typing import List, Optional
+import os
+from dotenv import load_dotenv
+
+from database import connect_to_mongo, close_mongo_connection
+from models import TodoCreate, TodoUpdate, TodoResponse
+from crud import TodoCRUD
+
+# Load environment variables
+load_dotenv()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    db_connected = await connect_to_mongo()
+    app.state.db_connected = db_connected
+    yield
+    # Shutdown
+    await close_mongo_connection()
+
+# Create FastAPI app
+app = FastAPI(
+    title="Todo API",
+    description="A FastAPI backend for a todo application with MongoDB",
+    version="1.0.0",
+    lifespan=lifespan
+)
+
+# Add CORS middleware
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],  # Configure this for production
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Helper function to check database availability
+def check_database_available(request: Request):
+    """Check if database is available and raise error if not"""
+    if not getattr(request.app.state, 'db_connected', False):
+        raise HTTPException(
+            status_code=503, 
+            detail="Database is not available. Please check MongoDB connection."
+        )
+
+# Health check endpoint
+@app.get("/", tags=["Health"])
+async def root():
+    """Health check endpoint"""
+    return {
+        "message": "Todo API is running!",
+        "status": "healthy",
+        "version": "1.0.0"
+    }
+
+@app.get("/health", tags=["Health"])
+async def health_check():
+    """Detailed health check"""
+    db_status = "connected" if getattr(app.state, 'db_connected', False) else "disconnected"
+    return {
+        "status": "healthy",
+        "database": db_status,
+        "api": "running"
+    }
+
+# Todo endpoints
+@app.post("/todos", response_model=TodoResponse, tags=["Todos"])
+async def create_todo(todo: TodoCreate, request: Request):
+    """Create a new todo"""
+    check_database_available(request)
+    try:
+        return await TodoCRUD.create_todo(todo)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error creating todo: {str(e)}")
+
+@app.get("/todos", response_model=List[TodoResponse], tags=["Todos"])
+async def get_todos(
+    request: Request,
+    skip: int = Query(0, ge=0, description="Number of todos to skip"),
+    limit: int = Query(100, ge=1, le=1000, description="Number of todos to return"),
+    completed: Optional[bool] = Query(None, description="Filter by completion status"),
+    priority: Optional[str] = Query(None, description="Filter by priority (low, medium, high)")
+):
+    """Get todos with optional filtering and pagination"""
+    check_database_available(request)
+    try:
+        # Validate priority if provided
+        if priority and priority not in ['low', 'medium', 'high']:
+            raise HTTPException(status_code=400, detail="Priority must be one of: low, medium, high")
+        
+        return await TodoCRUD.get_todos(skip=skip, limit=limit, completed=completed, priority=priority)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error fetching todos: {str(e)}")
+
+@app.get("/todos/{todo_id}", response_model=TodoResponse, tags=["Todos"])
+async def get_todo(todo_id: str, request: Request):
+    """Get a specific todo by ID"""
+    check_database_available(request)
+    todo = await TodoCRUD.get_todo(todo_id)
+    if not todo:
+        raise HTTPException(status_code=404, detail="Todo not found")
+    return todo
+
+@app.put("/todos/{todo_id}", response_model=TodoResponse, tags=["Todos"])
+async def update_todo(todo_id: str, todo_update: TodoUpdate, request: Request):
+    """Update a todo"""
+    check_database_available(request)
+    todo = await TodoCRUD.update_todo(todo_id, todo_update)
+    if not todo:
+        raise HTTPException(status_code=404, detail="Todo not found or no changes made")
+    return todo
+
+@app.delete("/todos/{todo_id}", tags=["Todos"])
+async def delete_todo(todo_id: str, request: Request):
+    """Delete a todo"""
+    check_database_available(request)
+    success = await TodoCRUD.delete_todo(todo_id)
+    if not success:
+        raise HTTPException(status_code=404, detail="Todo not found")
+    return {"message": "Todo deleted successfully"}
+
+@app.get("/todos/stats/count", tags=["Statistics"])
+async def get_todos_stats(request: Request):
+    """Get todo statistics"""
+    check_database_available(request)
+    try:
+        total = await TodoCRUD.get_todos_count()
+        completed = await TodoCRUD.get_todos_count(completed=True)
+        pending = await TodoCRUD.get_todos_count(completed=False)
+        
+        return {
+            "total": total,
+            "completed": completed,
+            "pending": pending,
+            "completion_rate": round((completed / total * 100) if total > 0 else 0, 2)
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error fetching stats: {str(e)}")
+
+if __name__ == "__main__":
+    import uvicorn
+    
+    host = os.getenv("API_HOST", "0.0.0.0")
+    port = int(os.getenv("API_PORT", 8000))
+    debug = os.getenv("DEBUG", "True").lower() == "true"
+    
+    uvicorn.run(
+        "main:app",
+        host=host,
+        port=port,
+        reload=debug
+    )

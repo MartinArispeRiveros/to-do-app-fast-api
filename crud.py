@@ -1,0 +1,123 @@
+from typing import List, Optional
+from bson import ObjectId
+from datetime import datetime
+from models import Todo, TodoCreate, TodoUpdate, TodoResponse
+from database import get_todos_collection
+
+class TodoCRUD:
+    @staticmethod
+    async def create_todo(todo_data: TodoCreate) -> TodoResponse:
+        """Create a new todo"""
+        collection = await get_todos_collection()
+        
+        # Create todo document
+        todo_dict = todo_data.dict()
+        todo_dict["created_at"] = datetime.utcnow()
+        todo_dict["updated_at"] = datetime.utcnow()
+        
+        # Insert into database
+        result = await collection.insert_one(todo_dict)
+        
+        # Fetch the created todo
+        created_todo = await collection.find_one({"_id": result.inserted_id})
+        
+        return TodoCRUD._format_todo_response(created_todo)
+    
+    @staticmethod
+    async def get_todo(todo_id: str) -> Optional[TodoResponse]:
+        """Get a todo by ID"""
+        if not ObjectId.is_valid(todo_id):
+            return None
+            
+        collection = await get_todos_collection()
+        todo = await collection.find_one({"_id": ObjectId(todo_id)})
+        
+        if todo:
+            return TodoCRUD._format_todo_response(todo)
+        return None
+    
+    @staticmethod
+    async def get_todos(
+        skip: int = 0, 
+        limit: int = 100, 
+        completed: Optional[bool] = None,
+        priority: Optional[str] = None
+    ) -> List[TodoResponse]:
+        """Get todos with optional filtering"""
+        collection = await get_todos_collection()
+        
+        # Build filter
+        filter_dict = {}
+        if completed is not None:
+            filter_dict["completed"] = completed
+        if priority:
+            filter_dict["priority"] = priority
+        
+        # Query with pagination
+        cursor = collection.find(filter_dict).skip(skip).limit(limit).sort("created_at", -1)
+        todos = await cursor.to_list(length=limit)
+        
+        return [TodoCRUD._format_todo_response(todo) for todo in todos]
+    
+    @staticmethod
+    async def update_todo(todo_id: str, todo_update: TodoUpdate) -> Optional[TodoResponse]:
+        """Update a todo"""
+        if not ObjectId.is_valid(todo_id):
+            return None
+            
+        collection = await get_todos_collection()
+        
+        # Build update document
+        update_dict = {k: v for k, v in todo_update.dict().items() if v is not None}
+        if update_dict:
+            update_dict["updated_at"] = datetime.utcnow()
+            
+            # Update the document
+            result = await collection.update_one(
+                {"_id": ObjectId(todo_id)},
+                {"$set": update_dict}
+            )
+            
+            if result.modified_count:
+                # Fetch updated todo
+                updated_todo = await collection.find_one({"_id": ObjectId(todo_id)})
+                return TodoCRUD._format_todo_response(updated_todo)
+        
+        return None
+    
+    @staticmethod
+    async def delete_todo(todo_id: str) -> bool:
+        """Delete a todo"""
+        if not ObjectId.is_valid(todo_id):
+            return False
+            
+        collection = await get_todos_collection()
+        result = await collection.delete_one({"_id": ObjectId(todo_id)})
+        
+        return result.deleted_count > 0
+    
+    @staticmethod
+    async def get_todos_count(completed: Optional[bool] = None) -> int:
+        """Get total count of todos"""
+        collection = await get_todos_collection()
+        
+        filter_dict = {}
+        if completed is not None:
+            filter_dict["completed"] = completed
+            
+        return await collection.count_documents(filter_dict)
+    
+    @staticmethod
+    def _format_todo_response(todo_doc: dict) -> TodoResponse:
+        """Format MongoDB document to TodoResponse"""
+        return TodoResponse(
+            id=str(todo_doc["_id"]),
+            title=todo_doc["title"],
+            description=todo_doc.get("description"),
+            completed=todo_doc["completed"],
+            priority=todo_doc.get("priority", "medium"),
+            due_date=todo_doc.get("due_date"),
+            tags=todo_doc.get("tags", []),
+            created_at=todo_doc["created_at"],
+            updated_at=todo_doc["updated_at"]
+        )
