@@ -25,11 +25,13 @@ class TodoUpdate(BaseModel):
     due_date: Optional[datetime] = None
     tags: Optional[List[str]] = None
     
-    @field_validator('priority')
+    @field_validator('title', 'completed', 'priority', 'tags')
     @classmethod
-    def validate_priority_not_none(cls, v):
+    def validate_non_nullable_fields(cls, v, info):
         if v is None:
-            raise ValueError('Priority must be one of: low, medium, high')
+            if info.field_name == 'priority':
+                raise ValueError('Priority must be one of: low, medium, high')
+            raise ValueError(f'{info.field_name} cannot be null')
         return v
 
 class Todo(TodoBase):

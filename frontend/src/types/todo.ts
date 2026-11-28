@@ -1,10 +1,10 @@
 export interface Todo {
   id: string;
   title: string;
-  description?: string;
+  description?: string | null;
   completed: boolean;
   priority: 'low' | 'medium' | 'high';
-  due_date?: string;
+  due_date?: string | null;
   tags: string[];
   created_at: string;
   updated_at: string;
@@ -12,19 +12,19 @@ export interface Todo {
 
 export interface TodoCreate {
   title: string;
-  description?: string;
+  description?: string | null;
   completed?: boolean;
   priority?: 'low' | 'medium' | 'high';
-  due_date?: string;
+  due_date?: string | null;
   tags?: string[];
 }
 
 export interface TodoUpdate {
   title?: string;
-  description?: string;
+  description?: string | null;
   completed?: boolean;
   priority?: 'low' | 'medium' | 'high';
-  due_date?: string;
+  due_date?: string | null;
   tags?: string[];
 }
 
