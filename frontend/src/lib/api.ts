@@ -5,6 +5,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -12,13 +13,16 @@ const api = axios.create({
 
 export const todoApi = {
   // Get all todos with optional filtering
-  getTodos: async (params?: {
-    skip?: number;
-    limit?: number;
-    completed?: boolean;
-    priority?: string;
-  }): Promise<Todo[]> => {
-    const response = await api.get('/todos', { params });
+  getTodos: async (
+    params?: {
+      skip?: number;
+      limit?: number;
+      completed?: boolean;
+      priority?: string;
+    },
+    signal?: AbortSignal
+  ): Promise<Todo[]> => {
+    const response = await api.get('/todos', { params, signal });
     return response.data;
   },
 

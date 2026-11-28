@@ -16,17 +16,16 @@ class TodoCRUD:
         collection = await get_todos_collection()
         
         # Create todo document
-        todo_dict = todo_data.dict()
-        todo_dict["created_at"] = datetime.utcnow()
-        todo_dict["updated_at"] = datetime.utcnow()
+        now = datetime.utcnow()
+        todo_dict = todo_data.model_dump()
+        todo_dict["created_at"] = now
+        todo_dict["updated_at"] = now
         
         # Insert into database
         result = await collection.insert_one(todo_dict)
+        todo_dict["_id"] = result.inserted_id
         
-        # Fetch the created todo
-        created_todo = await collection.find_one({"_id": result.inserted_id})
-        
-        return TodoCRUD._format_todo_response(created_todo)
+        return TodoCRUD._format_todo_response(todo_dict)
     
     @staticmethod
     async def get_todo(todo_id: str) -> Optional[TodoResponse]:
@@ -123,6 +122,40 @@ class TodoCRUD:
             filter_dict["completed"] = completed
             
         return await collection.count_documents(filter_dict)
+
+    @staticmethod
+    async def get_todos_stats() -> dict:
+        """Get todo completion statistics in a single atomic aggregation"""
+        collection = await get_todos_collection()
+        pipeline = [
+            {
+                "$group": {
+                    "_id": None,
+                    "total": {"$sum": 1},
+                    "completed": {
+                        "$sum": {"$cond": [{"$eq": ["$completed", True]}, 1, 0]}
+                    },
+                }
+            }
+        ]
+        results = await collection.aggregate(pipeline).to_list(length=1)
+        if not results:
+            return {
+                "total": 0,
+                "completed": 0,
+                "pending": 0,
+                "completion_rate": 0,
+            }
+
+        total = results[0]["total"]
+        completed = results[0]["completed"]
+        pending = total - completed
+        return {
+            "total": total,
+            "completed": completed,
+            "pending": pending,
+            "completion_rate": round((completed / total * 100) if total > 0 else 0, 2),
+        }
     
     @staticmethod
     def _format_todo_response(todo_doc: dict) -> TodoResponse:

@@ -112,10 +112,15 @@ async def get_todos(
 async def get_todo(todo_id: str, request: Request):
     """Get a specific todo by ID"""
     await check_database_available(request)
-    todo = await TodoCRUD.get_todo(todo_id)
-    if not todo:
-        raise HTTPException(status_code=404, detail="Todo not found")
-    return todo
+    try:
+        todo = await TodoCRUD.get_todo(todo_id)
+        if not todo:
+            raise HTTPException(status_code=404, detail="Todo not found")
+        return todo
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error fetching todo: {str(e)}")
 
 @app.put("/todos/{todo_id}", response_model=TodoResponse, tags=["Todos"])
 async def update_todo(todo_id: str, todo_update: TodoUpdate, request: Request):
@@ -135,26 +140,22 @@ async def update_todo(todo_id: str, todo_update: TodoUpdate, request: Request):
 async def delete_todo(todo_id: str, request: Request):
     """Delete a todo"""
     await check_database_available(request)
-    success = await TodoCRUD.delete_todo(todo_id)
-    if not success:
-        raise HTTPException(status_code=404, detail="Todo not found")
-    return {"message": "Todo deleted successfully"}
+    try:
+        success = await TodoCRUD.delete_todo(todo_id)
+        if not success:
+            raise HTTPException(status_code=404, detail="Todo not found")
+        return {"message": "Todo deleted successfully"}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error deleting todo: {str(e)}")
 
 @app.get("/todos/stats/count", tags=["Statistics"])
 async def get_todos_stats(request: Request):
     """Get todo statistics"""
     await check_database_available(request)
     try:
-        total = await TodoCRUD.get_todos_count()
-        completed = await TodoCRUD.get_todos_count(completed=True)
-        pending = await TodoCRUD.get_todos_count(completed=False)
-        
-        return {
-            "total": total,
-            "completed": completed,
-            "pending": pending,
-            "completion_rate": round((completed / total * 100) if total > 0 else 0, 2)
-        }
+        return await TodoCRUD.get_todos_stats()
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching stats: {str(e)}")
 
