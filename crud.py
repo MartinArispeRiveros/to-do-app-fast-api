@@ -68,20 +68,25 @@ class TodoCRUD:
             
         collection = await get_todos_collection()
         
-        # Build update document (include explicitly passed None values to allow clearing optional fields)
-        update_dict = todo_update.model_dump(exclude_unset=True)
-        if not update_dict:
-            existing_todo = await collection.find_one({"_id": ObjectId(todo_id)})
-            if existing_todo:
-                return TodoCRUD._format_todo_response(existing_todo)
+        existing_todo = await collection.find_one({"_id": ObjectId(todo_id)})
+        if not existing_todo:
             return None
 
-        update_dict["updated_at"] = datetime.utcnow()
+        # Build update document (include explicitly passed None values to allow clearing optional fields)
+        update_dict = todo_update.model_dump(exclude_unset=True)
+        changed_fields = {
+            k: v for k, v in update_dict.items()
+            if existing_todo.get(k) != v
+        }
+        if not changed_fields:
+            return TodoCRUD._format_todo_response(existing_todo)
+
+        changed_fields["updated_at"] = datetime.utcnow()
         
         # Atomically update and fetch the document
         updated_todo = await collection.find_one_and_update(
             {"_id": ObjectId(todo_id)},
-            {"$set": update_dict},
+            {"$set": changed_fields},
             return_document=ReturnDocument.AFTER
         )
         
