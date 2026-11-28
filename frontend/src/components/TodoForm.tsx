@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { TodoCreate, TodoUpdate, Todo } from '@/types/todo';
+import { extractDateInputValue } from '@/lib/date';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -19,13 +20,7 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
   const [title, setTitle] = useState(todo?.title || '');
   const [description, setDescription] = useState(todo?.description || '');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high'>(todo?.priority || 'medium');
-  const [dueDate, setDueDate] = useState(
-    todo?.due_date
-      ? /^\d{4}-\d{2}-\d{2}/.test(todo.due_date)
-        ? todo.due_date.slice(0, 10)
-        : new Date(todo.due_date).toISOString().split('T')[0]
-      : ''
-  );
+  const [dueDate, setDueDate] = useState(extractDateInputValue(todo?.due_date));
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>(todo?.tags || []);
 

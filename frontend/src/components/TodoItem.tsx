@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Trash2, Edit, Calendar } from 'lucide-react';
-import { format } from 'date-fns';
+import { formatDueDate } from '@/lib/date';
 
 interface TodoItemProps {
   todo: Todo;
@@ -24,6 +24,7 @@ const priorityColors = {
 
 export function TodoItem({ todo, onToggle, onDelete, onEdit }: TodoItemProps) {
   const [isUpdating, setIsUpdating] = useState(false);
+  const formattedDueDate = formatDueDate(todo.due_date);
 
   const handleToggle = async () => {
     setIsUpdating(true);
@@ -88,10 +89,10 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }: TodoItemProps) {
                 ))}
               </div>
               
-              {todo.due_date && (
+              {formattedDueDate && (
                 <div className="flex items-center text-xs text-muted-foreground">
                   <Calendar className="h-3 w-3 mr-1" />
-                  {format(new Date(todo.due_date), 'MMM dd, yyyy')}
+                  {formattedDueDate}
                 </div>
               )}
             </div>
