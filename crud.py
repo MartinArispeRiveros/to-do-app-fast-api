@@ -1,8 +1,12 @@
+import logging
 from typing import List, Optional
 from bson import ObjectId
 from datetime import datetime
 from models import Todo, TodoCreate, TodoUpdate, TodoResponse
 from database import get_todos_collection
+
+logger = logging.getLogger(__name__)
+VALID_PRIORITIES = ("low", "medium", "high")
 
 class TodoCRUD:
     @staticmethod
@@ -50,7 +54,10 @@ class TodoCRUD:
         filter_dict = {}
         if completed is not None:
             filter_dict["completed"] = completed
-        if priority:
+        if priority == "medium":
+            # Include legacy/invalid priority values that _format_todo_response defaults to "medium"
+            filter_dict["priority"] = {"$nin": ["low", "high"]}
+        elif priority:
             filter_dict["priority"] = priority
         
         # Query with pagination
@@ -111,7 +118,15 @@ class TodoCRUD:
     def _format_todo_response(todo_doc: dict) -> TodoResponse:
         """Format MongoDB document to TodoResponse"""
         raw_priority = todo_doc.get("priority")
-        priority = raw_priority if raw_priority in ("low", "medium", "high") else "medium"
+        if raw_priority in VALID_PRIORITIES:
+            priority = raw_priority
+        else:
+            logger.warning(
+                "Todo %s has invalid priority %r; defaulting to 'medium'",
+                todo_doc.get("_id"),
+                raw_priority,
+            )
+            priority = "medium"
         return TodoResponse(
             id=str(todo_doc["_id"]),
             title=todo_doc["title"],
