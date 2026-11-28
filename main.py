@@ -6,7 +6,7 @@ import os
 from dotenv import load_dotenv
 
 from database import connect_to_mongo, close_mongo_connection
-from models import TodoCreate, TodoUpdate, TodoResponse
+from models import Priority, TodoCreate, TodoUpdate, TodoResponse
 from crud import TodoCRUD
 
 # Load environment variables
@@ -83,15 +83,11 @@ async def get_todos(
     skip: int = Query(0, ge=0, description="Number of todos to skip"),
     limit: int = Query(100, ge=1, le=1000, description="Number of todos to return"),
     completed: Optional[bool] = Query(None, description="Filter by completion status"),
-    priority: Optional[str] = Query(None, description="Filter by priority (low, medium, high)")
+    priority: Optional[Priority] = Query(None, description="Filter by priority (low, medium, high)")
 ):
     """Get todos with optional filtering and pagination"""
     check_database_available(request)
     try:
-        # Validate priority if provided
-        if priority and priority not in ['low', 'medium', 'high']:
-            raise HTTPException(status_code=400, detail="Priority must be one of: low, medium, high")
-        
         return await TodoCRUD.get_todos(skip=skip, limit=limit, completed=completed, priority=priority)
     except HTTPException:
         raise

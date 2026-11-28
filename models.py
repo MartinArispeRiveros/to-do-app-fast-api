@@ -1,23 +1,18 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional, List, Annotated
+from typing import Optional, List, Annotated, Literal
 from datetime import datetime
 from bson import ObjectId
 import re
+
+Priority = Literal["low", "medium", "high"]
 
 class TodoBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=100)
     description: Optional[str] = Field(None, max_length=500)
     completed: bool = Field(default=False)
-    priority: Optional[str] = Field(default="medium")
+    priority: Priority = Field(default="medium")
     due_date: Optional[datetime] = None
     tags: List[str] = Field(default_factory=list)
-    
-    @field_validator('priority')
-    @classmethod
-    def validate_priority(cls, v):
-        if v and v not in ['low', 'medium', 'high']:
-            raise ValueError('Priority must be one of: low, medium, high')
-        return v
 
 class TodoCreate(TodoBase):
     pass
@@ -26,7 +21,7 @@ class TodoUpdate(BaseModel):
     title: Optional[str] = Field(None, min_length=1, max_length=100)
     description: Optional[str] = Field(None, max_length=500)
     completed: Optional[bool] = None
-    priority: Optional[str] = None
+    priority: Optional[Priority] = None
     due_date: Optional[datetime] = None
     tags: Optional[List[str]] = None
     
@@ -34,9 +29,9 @@ class TodoUpdate(BaseModel):
     @classmethod
     def validate_non_nullable_fields(cls, v, info):
         if v is None:
+            if info.field_name == 'priority':
+                raise ValueError('Priority must be one of: low, medium, high')
             raise ValueError(f'{info.field_name} cannot be null')
-        if info.field_name == 'priority' and v not in ['low', 'medium', 'high']:
-            raise ValueError('Priority must be one of: low, medium, high')
         return v
 
 class Todo(TodoBase):
@@ -54,7 +49,7 @@ class TodoResponse(BaseModel):
     title: str
     description: Optional[str]
     completed: bool
-    priority: str
+    priority: Priority
     due_date: Optional[datetime]
     tags: List[str]
     created_at: datetime
