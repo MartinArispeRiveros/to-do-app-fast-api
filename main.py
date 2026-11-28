@@ -113,7 +113,7 @@ async def update_todo(todo_id: str, todo_update: TodoUpdate, request: Request):
     check_database_available(request)
     todo = await TodoCRUD.update_todo(todo_id, todo_update)
     if not todo:
-        raise HTTPException(status_code=404, detail="Todo not found or no changes made")
+        raise HTTPException(status_code=404, detail="Todo not found")
     return todo
 
 @app.delete("/todos/{todo_id}", tags=["Todos"])

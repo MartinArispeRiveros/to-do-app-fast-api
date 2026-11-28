@@ -1,6 +1,7 @@
 from typing import List, Optional
 from bson import ObjectId
 from datetime import datetime
+from pymongo import ReturnDocument
 from models import Todo, TodoCreate, TodoUpdate, TodoResponse
 from database import get_todos_collection
 
@@ -67,21 +68,25 @@ class TodoCRUD:
             
         collection = await get_todos_collection()
         
-        # Build update document
-        update_dict = {k: v for k, v in todo_update.dict().items() if v is not None}
-        if update_dict:
-            update_dict["updated_at"] = datetime.utcnow()
-            
-            # Update the document
-            result = await collection.update_one(
-                {"_id": ObjectId(todo_id)},
-                {"$set": update_dict}
-            )
-            
-            if result.modified_count:
-                # Fetch updated todo
-                updated_todo = await collection.find_one({"_id": ObjectId(todo_id)})
-                return TodoCRUD._format_todo_response(updated_todo)
+        # Build update document (include explicitly passed None values to allow clearing optional fields)
+        update_dict = todo_update.model_dump(exclude_unset=True)
+        if not update_dict:
+            existing_todo = await collection.find_one({"_id": ObjectId(todo_id)})
+            if existing_todo:
+                return TodoCRUD._format_todo_response(existing_todo)
+            return None
+
+        update_dict["updated_at"] = datetime.utcnow()
+        
+        # Atomically update and fetch the document
+        updated_todo = await collection.find_one_and_update(
+            {"_id": ObjectId(todo_id)},
+            {"$set": update_dict},
+            return_document=ReturnDocument.AFTER
+        )
+        
+        if updated_todo:
+            return TodoCRUD._format_todo_response(updated_todo)
         
         return None
     
