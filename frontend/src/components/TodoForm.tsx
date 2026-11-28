@@ -28,11 +28,12 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     
-    const data = {
+    const trimmedDescription = description.trim();
+    const data: TodoCreate = {
       title,
-      description: description || undefined,
+      description: trimmedDescription ? trimmedDescription : (todo ? null : undefined),
       priority,
-      due_date: dueDate || undefined,
+      due_date: dueDate ? `${dueDate}T00:00:00` : (todo ? null : undefined),
       tags,
     };
 
