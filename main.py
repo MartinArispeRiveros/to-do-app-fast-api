@@ -16,6 +16,43 @@ logger = logging.getLogger(__name__)
 # Load environment variables
 load_dotenv()
 
+DEFAULT_CORS_ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
+
+
+def get_cors_settings(
+    raw_origins: Optional[str] = None,
+    raw_allow_credentials: Optional[str] = None,
+) -> tuple[List[str], bool]:
+    """Parse CORS settings safely without combining wildcard '*' and allow_credentials=True."""
+    origins_value = os.getenv("CORS_ORIGINS") if raw_origins is None else raw_origins
+    if origins_value is None or not origins_value.strip():
+        origins = list(DEFAULT_CORS_ORIGINS)
+    else:
+        origins = [
+            origin.strip().rstrip("/")
+            for origin in origins_value.split(",")
+            if origin.strip()
+        ]
+        if not origins:
+            origins = list(DEFAULT_CORS_ORIGINS)
+
+    creds_value = (
+        os.getenv("CORS_ALLOW_CREDENTIALS", "true")
+        if raw_allow_credentials is None
+        else raw_allow_credentials
+    )
+    allow_credentials = creds_value.strip().lower() == "true"
+
+    if "*" in origins:
+        if allow_credentials:
+            logger.warning(
+                "CORS_ORIGINS contains wildcard '*'; disabling allow_credentials per CORS spec"
+            )
+        allow_credentials = False
+
+    return origins, allow_credentials
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
@@ -34,10 +71,11 @@ app = FastAPI(
 )
 
 # Add CORS middleware
+cors_origins, cors_allow_credentials = get_cors_settings()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Configure this for production
-    allow_credentials=True,
+    allow_origins=cors_origins,
+    allow_credentials=cors_allow_credentials,
     allow_methods=["*"],
     allow_headers=["*"],
 )
