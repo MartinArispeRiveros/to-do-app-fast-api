@@ -2,8 +2,8 @@ import asyncio
 import logging
 
 import httpx
+import pytest
 from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
 
 import main
 
@@ -17,6 +17,25 @@ def _request(target_app: FastAPI, method: str, url: str, headers=None) -> httpx.
     return asyncio.run(_send())
 
 
+def _build_cors_test_app(raw_origins=None, raw_allow_credentials=None) -> FastAPI:
+    test_app = FastAPI()
+    main.configure_cors(
+        test_app,
+        raw_origins=raw_origins,
+        raw_allow_credentials=raw_allow_credentials,
+    )
+
+    @test_app.get("/")
+    async def root():
+        return {"ok": True}
+
+    @test_app.post("/todos")
+    async def create_todo():
+        return {"ok": True}
+
+    return test_app
+
+
 class TestCorsSettingsParsing:
     def test_defaults_to_localhost_origins_with_credentials(self, monkeypatch):
         monkeypatch.delenv("CORS_ORIGINS", raising=False)
@@ -24,6 +43,13 @@ class TestCorsSettingsParsing:
         origins, allow_creds = main.get_cors_settings()
         assert origins == ["http://localhost:3000", "http://127.0.0.1:3000"]
         assert allow_creds is True
+
+    def test_reads_non_default_values_from_environment_variables(self, monkeypatch):
+        monkeypatch.setenv("CORS_ORIGINS", "https://prod.example.com/, https://staging.example.com")
+        monkeypatch.setenv("CORS_ALLOW_CREDENTIALS", "false")
+        origins, allow_creds = main.get_cors_settings()
+        assert origins == ["https://prod.example.com", "https://staging.example.com"]
+        assert allow_creds is False
 
     def test_parses_comma_separated_origins_and_strips_trailing_slashes(self):
         origins, allow_creds = main.get_cors_settings(
@@ -33,9 +59,13 @@ class TestCorsSettingsParsing:
         assert origins == ["https://app.example.com", "https://admin.example.com"]
         assert allow_creds is True
 
-    def test_whitespace_or_empty_origins_falls_back_to_default(self):
-        assert main.get_cors_settings(raw_origins="   ")[0] == main.DEFAULT_CORS_ORIGINS
-        assert main.get_cors_settings(raw_origins=" , , ")[0] == main.DEFAULT_CORS_ORIGINS
+    @pytest.mark.parametrize("raw_origins", ["   ", " , , ", "/", "///", " / , /// "])
+    def test_empty_and_slash_only_origins_fall_back_to_default(self, raw_origins):
+        assert main.get_cors_settings(raw_origins=raw_origins)[0] == main.DEFAULT_CORS_ORIGINS
+
+    def test_drops_slash_only_entry_from_mixed_origins(self):
+        origins, _ = main.get_cors_settings(raw_origins="https://app.example.com, /, ///")
+        assert origins == ["https://app.example.com"]
 
     def test_wildcard_forces_allow_credentials_false_and_logs_warning(self, caplog):
         with caplog.at_level(logging.WARNING, logger="main"):
@@ -53,41 +83,52 @@ class TestCorsSettingsParsing:
         assert "*" in origins
         assert allow_creds is False
 
-    def test_explicit_allow_credentials_false(self):
-        origins, allow_creds = main.get_cors_settings(
-            raw_origins="https://app.example.com", raw_allow_credentials="false"
+    @pytest.mark.parametrize(
+        ("raw_value", "expected"),
+        [(" True ", True), ("TRUE", True), ("false", False), (" FALSE ", False), ("", False)],
+    )
+    def test_allow_credentials_whitespace_and_case_handling(self, raw_value, expected):
+        _, allow_creds = main.get_cors_settings(
+            raw_origins="https://app.example.com", raw_allow_credentials=raw_value
         )
-        assert origins == ["https://app.example.com"]
-        assert allow_creds is False
+        assert allow_creds is expected
 
 
 class TestCorsMiddlewareBehavior:
-    def test_default_app_allows_configured_origin_and_blocks_disallowed_origin(self):
-        allowed = _request(main.app, "GET", "/", headers={"Origin": "http://localhost:3000"})
+    def test_default_config_allows_configured_origin_and_blocks_disallowed_origin(self, monkeypatch):
+        monkeypatch.delenv("CORS_ORIGINS", raising=False)
+        monkeypatch.delenv("CORS_ALLOW_CREDENTIALS", raising=False)
+        test_app = _build_cors_test_app()
+
+        allowed = _request(test_app, "GET", "/", headers={"Origin": "http://localhost:3000"})
         assert allowed.status_code == 200
         assert allowed.headers.get("access-control-allow-origin") == "http://localhost:3000"
         assert allowed.headers.get("access-control-allow-credentials") == "true"
 
-        disallowed = _request(main.app, "GET", "/", headers={"Origin": "https://evil.example.com"})
+        disallowed = _request(test_app, "GET", "/", headers={"Origin": "https://evil.example.com"})
         assert disallowed.status_code == 200
         assert "access-control-allow-origin" not in disallowed.headers
 
-    def test_preflight_allows_configured_origin_and_rejects_disallowed_origin(self):
+    def test_preflight_allows_configured_origin_and_rejects_disallowed_origin(self, monkeypatch):
+        monkeypatch.setenv("CORS_ORIGINS", "https://app.example.com")
+        monkeypatch.setenv("CORS_ALLOW_CREDENTIALS", "true")
+        test_app = _build_cors_test_app()
+
         preflight_ok = _request(
-            main.app,
+            test_app,
             "OPTIONS",
             "/todos",
             headers={
-                "Origin": "http://localhost:3000",
+                "Origin": "https://app.example.com",
                 "Access-Control-Request-Method": "POST",
             },
         )
         assert preflight_ok.status_code == 200
-        assert preflight_ok.headers.get("access-control-allow-origin") == "http://localhost:3000"
+        assert preflight_ok.headers.get("access-control-allow-origin") == "https://app.example.com"
         assert preflight_ok.headers.get("access-control-allow-credentials") == "true"
 
         preflight_bad = _request(
-            main.app,
+            test_app,
             "OPTIONS",
             "/todos",
             headers={
@@ -99,21 +140,20 @@ class TestCorsMiddlewareBehavior:
         assert "access-control-allow-origin" not in preflight_bad.headers
 
     def test_wildcard_config_never_sends_allow_credentials(self):
-        test_app = FastAPI()
-        origins, allow_creds = main.get_cors_settings(raw_origins="*", raw_allow_credentials="true")
-        test_app.add_middleware(
-            CORSMiddleware,
-            allow_origins=origins,
-            allow_credentials=allow_creds,
-            allow_methods=["*"],
-            allow_headers=["*"],
-        )
-
-        @test_app.get("/")
-        async def root():
-            return {"ok": True}
+        test_app = _build_cors_test_app(raw_origins="*", raw_allow_credentials="true")
 
         resp = _request(test_app, "GET", "/", headers={"Origin": "https://any.example.com"})
+        assert resp.status_code == 200
+        assert resp.headers.get("access-control-allow-origin") == "*"
+        assert "access-control-allow-credentials" not in resp.headers
+
+    def test_mixed_wildcard_config_never_sends_allow_credentials(self):
+        test_app = _build_cors_test_app(
+            raw_origins="https://app.example.com, *",
+            raw_allow_credentials="true",
+        )
+
+        resp = _request(test_app, "GET", "/", headers={"Origin": "https://app.example.com"})
         assert resp.status_code == 200
         assert resp.headers.get("access-control-allow-origin") == "*"
         assert "access-control-allow-credentials" not in resp.headers

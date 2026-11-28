@@ -29,9 +29,9 @@ def get_cors_settings(
         origins = list(DEFAULT_CORS_ORIGINS)
     else:
         origins = [
-            origin.strip().rstrip("/")
+            cleaned
             for origin in origins_value.split(",")
-            if origin.strip()
+            if (cleaned := origin.strip().rstrip("/"))
         ]
         if not origins:
             origins = list(DEFAULT_CORS_ORIGINS)
@@ -53,6 +53,26 @@ def get_cors_settings(
     return origins, allow_credentials
 
 
+def configure_cors(
+    target_app: FastAPI,
+    raw_origins: Optional[str] = None,
+    raw_allow_credentials: Optional[str] = None,
+) -> tuple[List[str], bool]:
+    """Attach CORSMiddleware to a FastAPI app using validated CORS settings."""
+    cors_origins, cors_allow_credentials = get_cors_settings(
+        raw_origins=raw_origins,
+        raw_allow_credentials=raw_allow_credentials,
+    )
+    target_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=cors_origins,
+        allow_credentials=cors_allow_credentials,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    return cors_origins, cors_allow_credentials
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Startup
@@ -71,14 +91,7 @@ app = FastAPI(
 )
 
 # Add CORS middleware
-cors_origins, cors_allow_credentials = get_cors_settings()
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=cors_origins,
-    allow_credentials=cors_allow_credentials,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+configure_cors(app)
 
 # Helper function to check database availability
 async def check_database_available(request: Request):

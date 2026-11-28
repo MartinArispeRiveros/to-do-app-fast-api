@@ -29,7 +29,8 @@ services:
       API_HOST: 0.0.0.0
       API_PORT: 8000
       DEBUG: "true"
-      CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      CORS_ALLOW_CREDENTIALS: ${CORS_ALLOW_CREDENTIALS:-true}
     depends_on:
       mongodb:
         condition: service_healthy
