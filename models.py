@@ -22,6 +22,27 @@ def _parse_due_date(v):
     return v
 
 
+def _strip_title(v):
+    if isinstance(v, str):
+        return v.strip()
+    return v
+
+
+def _normalize_tags(v):
+    if not isinstance(v, list):
+        return v
+    seen = set()
+    normalized = []
+    for item in v:
+        if not isinstance(item, str):
+            return v
+        cleaned = item.strip()
+        if cleaned and cleaned not in seen:
+            seen.add(cleaned)
+            normalized.append(cleaned)
+    return normalized
+
+
 class TodoBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=100)
     description: Optional[str] = Field(None, max_length=500)
@@ -29,6 +50,16 @@ class TodoBase(BaseModel):
     priority: Priority = Field(default="medium")
     due_date: Optional[datetime] = None
     tags: List[str] = Field(default_factory=list)
+
+    @field_validator('title', mode='before')
+    @classmethod
+    def validate_title(cls, v):
+        return _strip_title(v)
+
+    @field_validator('tags', mode='before')
+    @classmethod
+    def validate_tags(cls, v):
+        return _normalize_tags(v)
 
     @field_validator('due_date', mode='before')
     @classmethod
@@ -45,7 +76,17 @@ class TodoUpdate(BaseModel):
     priority: Optional[Priority] = None
     due_date: Optional[datetime] = None
     tags: Optional[List[str]] = None
-    
+
+    @field_validator('title', mode='before')
+    @classmethod
+    def validate_title(cls, v):
+        return _strip_title(v)
+
+    @field_validator('tags', mode='before')
+    @classmethod
+    def validate_tags(cls, v):
+        return _normalize_tags(v)
+
     @field_validator('due_date', mode='before')
     @classmethod
     def validate_due_date(cls, v):

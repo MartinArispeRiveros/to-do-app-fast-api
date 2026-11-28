@@ -1,35 +1,42 @@
 'use client';
 
 import { useState } from 'react';
-import { TodoCreate, TodoUpdate, Todo } from '@/types/todo';
+import { TodoCreate, Todo } from '@/types/todo';
 import { extractDateInputValue } from '@/lib/date';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { X } from 'lucide-react';
+import { AlertCircle, X } from 'lucide-react';
 
 interface TodoFormProps {
   todo?: Todo;
-  onSubmit: (data: TodoCreate) => void;
+  onSubmit: (data: TodoCreate) => void | Promise<void>;
   onCancel: () => void;
   isLoading?: boolean;
+  error?: string | null;
 }
 
-export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps) {
+export function TodoForm({ todo, onSubmit, onCancel, isLoading, error }: TodoFormProps) {
   const [title, setTitle] = useState(todo?.title || '');
   const [description, setDescription] = useState(todo?.description || '');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high'>(todo?.priority || 'medium');
   const [dueDate, setDueDate] = useState(extractDateInputValue(todo?.due_date));
   const [tagInput, setTagInput] = useState('');
-  const [tags, setTags] = useState<string[]>(todo?.tags || []);
+  const [tags, setTags] = useState<string[]>(
+    Array.from(new Set((todo?.tags || []).map((t) => t.trim()).filter(Boolean)))
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    
+    if (isLoading) return;
+
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle) return;
+
     const trimmedDescription = description.trim();
     const data: TodoCreate = {
-      title,
+      title: trimmedTitle,
       description: trimmedDescription ? trimmedDescription : (todo ? null : undefined),
       priority,
       due_date: dueDate ? `${dueDate}T00:00:00` : (todo ? null : undefined),
@@ -40,8 +47,9 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
   };
 
   const addTag = () => {
-    if (tagInput.trim() && !tags.includes(tagInput.trim())) {
-      setTags([...tags, tagInput.trim()]);
+    const trimmedTag = tagInput.trim();
+    if (trimmedTag && !tags.includes(trimmedTag)) {
+      setTags([...tags, trimmedTag]);
       setTagInput('');
     }
   };
@@ -50,7 +58,7 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
     setTags(tags.filter(tag => tag !== tagToRemove));
   };
 
-  const handleTagKeyPress = (e: React.KeyboardEvent) => {
+  const handleTagKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
       e.preventDefault();
       addTag();
@@ -63,6 +71,15 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
         <CardTitle>{todo ? 'Edit Todo' : 'Create New Todo'}</CardTitle>
       </CardHeader>
       <CardContent>
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 flex items-center space-x-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="title" className="block text-sm font-medium mb-1">
@@ -73,6 +90,7 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Enter todo title"
+              maxLength={100}
               required
             />
           </div>
@@ -86,6 +104,7 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Enter description (optional)"
+              maxLength={500}
             />
           </div>
 
@@ -126,7 +145,7 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
                 id="tags"
                 value={tagInput}
                 onChange={(e) => setTagInput(e.target.value)}
-                onKeyPress={handleTagKeyPress}
+                onKeyDown={handleTagKeyDown}
                 placeholder="Add a tag"
               />
               <Button type="button" onClick={addTag} variant="outline">
@@ -150,7 +169,7 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
             <Button type="submit" disabled={isLoading || !title.trim()}>
               {isLoading ? 'Saving...' : todo ? 'Update' : 'Create'}
             </Button>
-            <Button type="button" variant="outline" onClick={onCancel}>
+            <Button type="button" variant="outline" onClick={onCancel} disabled={isLoading}>
               Cancel
             </Button>
           </div>

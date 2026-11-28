@@ -3,12 +3,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from contextlib import asynccontextmanager
 from typing import List, Optional
+import logging
 import os
 from dotenv import load_dotenv
 
 from database import connect_to_mongo, close_mongo_connection, ping_database
 from models import Priority, TodoCreate, TodoUpdate, TodoResponse
 from crud import TodoCRUD
+
+logger = logging.getLogger(__name__)
 
 # Load environment variables
 load_dotenv()
@@ -88,8 +91,9 @@ async def create_todo(todo: TodoCreate, request: Request):
     await check_database_available(request)
     try:
         return await TodoCRUD.create_todo(todo)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error creating todo: {str(e)}")
+    except Exception:
+        logger.exception("Error creating todo")
+        raise HTTPException(status_code=500, detail="Error creating todo")
 
 @app.get("/todos", response_model=List[TodoResponse], tags=["Todos"])
 async def get_todos(
@@ -105,17 +109,24 @@ async def get_todos(
         return await TodoCRUD.get_todos(skip=skip, limit=limit, completed=completed, priority=priority)
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error fetching todos: {str(e)}")
+    except Exception:
+        logger.exception("Error fetching todos")
+        raise HTTPException(status_code=500, detail="Error fetching todos")
 
 @app.get("/todos/{todo_id}", response_model=TodoResponse, tags=["Todos"])
 async def get_todo(todo_id: str, request: Request):
     """Get a specific todo by ID"""
     await check_database_available(request)
-    todo = await TodoCRUD.get_todo(todo_id)
-    if not todo:
-        raise HTTPException(status_code=404, detail="Todo not found")
-    return todo
+    try:
+        todo = await TodoCRUD.get_todo(todo_id)
+        if not todo:
+            raise HTTPException(status_code=404, detail="Todo not found")
+        return todo
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Error fetching todo %s", todo_id)
+        raise HTTPException(status_code=500, detail="Error fetching todo")
 
 @app.put("/todos/{todo_id}", response_model=TodoResponse, tags=["Todos"])
 async def update_todo(todo_id: str, todo_update: TodoUpdate, request: Request):
@@ -128,35 +139,34 @@ async def update_todo(todo_id: str, todo_update: TodoUpdate, request: Request):
         return todo
     except HTTPException:
         raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error updating todo: {str(e)}")
+    except Exception:
+        logger.exception("Error updating todo %s", todo_id)
+        raise HTTPException(status_code=500, detail="Error updating todo")
 
 @app.delete("/todos/{todo_id}", tags=["Todos"])
 async def delete_todo(todo_id: str, request: Request):
     """Delete a todo"""
     await check_database_available(request)
-    success = await TodoCRUD.delete_todo(todo_id)
-    if not success:
-        raise HTTPException(status_code=404, detail="Todo not found")
-    return {"message": "Todo deleted successfully"}
+    try:
+        success = await TodoCRUD.delete_todo(todo_id)
+        if not success:
+            raise HTTPException(status_code=404, detail="Todo not found")
+        return {"message": "Todo deleted successfully"}
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Error deleting todo %s", todo_id)
+        raise HTTPException(status_code=500, detail="Error deleting todo")
 
 @app.get("/todos/stats/count", tags=["Statistics"])
 async def get_todos_stats(request: Request):
     """Get todo statistics"""
     await check_database_available(request)
     try:
-        total = await TodoCRUD.get_todos_count()
-        completed = await TodoCRUD.get_todos_count(completed=True)
-        pending = await TodoCRUD.get_todos_count(completed=False)
-        
-        return {
-            "total": total,
-            "completed": completed,
-            "pending": pending,
-            "completion_rate": round((completed / total * 100) if total > 0 else 0, 2)
-        }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error fetching stats: {str(e)}")
+        return await TodoCRUD.get_todos_stats()
+    except Exception:
+        logger.exception("Error fetching todo stats")
+        raise HTTPException(status_code=500, detail="Error fetching stats")
 
 if __name__ == "__main__":
     import uvicorn
