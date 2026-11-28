@@ -9,6 +9,13 @@ from database import get_todos_collection
 logger = logging.getLogger(__name__)
 VALID_PRIORITIES = ("low", "medium", "high")
 
+
+def _bson_utc_now() -> datetime:
+    """Return current UTC datetime truncated to millisecond precision to match BSON Date storage"""
+    now = datetime.utcnow()
+    return now.replace(microsecond=(now.microsecond // 1000) * 1000)
+
+
 class TodoCRUD:
     @staticmethod
     async def create_todo(todo_data: TodoCreate) -> TodoResponse:
@@ -16,7 +23,7 @@ class TodoCRUD:
         collection = await get_todos_collection()
         
         # Create todo document
-        now = datetime.utcnow()
+        now = _bson_utc_now()
         todo_dict = todo_data.model_dump()
         todo_dict["created_at"] = now
         todo_dict["updated_at"] = now
@@ -87,7 +94,7 @@ class TodoCRUD:
         if not changed_fields:
             return TodoCRUD._format_todo_response(existing_todo)
 
-        changed_fields["updated_at"] = datetime.utcnow()
+        changed_fields["updated_at"] = _bson_utc_now()
         
         # Atomically update and fetch the document
         updated_todo = await collection.find_one_and_update(

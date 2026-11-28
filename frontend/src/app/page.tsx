@@ -14,18 +14,28 @@ import { Plus, RefreshCw, AlertCircle } from 'lucide-react';
 
 const PAGE_SIZE = 100;
 
+type TodoFilter = 'all' | 'pending' | 'completed';
+
+const matchesFilter = (todo: Todo, filter: TodoFilter): boolean => {
+  if (filter === 'completed') return todo.completed;
+  if (filter === 'pending') return !todo.completed;
+  return true;
+};
+
 export default function Home() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [stats, setStats] = useState<TodoStats>({ total: 0, completed: 0, pending: 0, completion_rate: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<'all' | 'pending' | 'completed'>('all');
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<TodoFilter>('all');
 
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -99,43 +109,59 @@ export default function Home() {
 
   const handleLoadMore = async () => {
     if (isLoadingMore || !hasMore) return;
-    await loadTodos(todos.length, true);
+    await loadTodos(filteredTodos.length, true);
   };
 
   const handleCreateTodo = async (data: TodoCreate) => {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
-    setFormError(null);
+    if (isCreating) return;
+    setIsCreating(true);
+    setCreateError(null);
+    let created = false;
     try {
       setError(null);
       const newTodo = await todoApi.createTodo(data);
-      setTodos((prev) => [newTodo, ...prev]);
+      if (matchesFilter(newTodo, filter)) {
+        setTodos((prev) => [newTodo, ...prev]);
+      }
       setIsFormOpen(false);
-      await loadStats();
+      created = true;
     } catch (err) {
-      setFormError('Failed to create todo. Please check your input and try again.');
+      setCreateError('Failed to create todo. Please check your input and try again.');
       console.error('Error creating todo:', err);
     } finally {
-      setIsSubmitting(false);
+      setIsCreating(false);
+    }
+
+    if (created) {
+      void loadStats();
     }
   };
 
   const handleUpdateTodo = async (data: TodoUpdate) => {
-    if (!editingTodo || isSubmitting) return;
+    if (!editingTodo || isUpdating) return;
     const targetId = editingTodo.id;
-    setIsSubmitting(true);
-    setFormError(null);
+    setIsUpdating(true);
+    setEditError(null);
+    let updated = false;
     try {
       setError(null);
       const updatedTodo = await todoApi.updateTodo(targetId, data);
-      setTodos((prev) => prev.map((todo) => (todo.id === targetId ? updatedTodo : todo)));
+      setTodos((prev) =>
+        matchesFilter(updatedTodo, filter)
+          ? prev.map((todo) => (todo.id === targetId ? updatedTodo : todo))
+          : prev.filter((todo) => todo.id !== targetId)
+      );
       setEditingTodo(null);
-      await loadStats();
+      updated = true;
     } catch (err) {
-      setFormError('Failed to update todo. Please check your input and try again.');
+      setEditError('Failed to update todo. Please check your input and try again.');
       console.error('Error updating todo:', err);
     } finally {
-      setIsSubmitting(false);
+      setIsUpdating(false);
+    }
+
+    if (updated) {
+      void loadStats();
     }
   };
 
@@ -143,7 +169,11 @@ export default function Home() {
     try {
       setError(null);
       const updatedTodo = await todoApi.updateTodo(id, { completed });
-      setTodos((prev) => prev.map((todo) => (todo.id === id ? updatedTodo : todo)));
+      setTodos((prev) =>
+        matchesFilter(updatedTodo, filter)
+          ? prev.map((todo) => (todo.id === id ? updatedTodo : todo))
+          : prev.filter((todo) => todo.id !== id)
+      );
       await loadStats();
     } catch (err) {
       setError('Failed to update todo');
@@ -165,11 +195,7 @@ export default function Home() {
     }
   };
 
-  const filteredTodos = todos.filter(todo => {
-    if (filter === 'completed') return todo.completed;
-    if (filter === 'pending') return !todo.completed;
-    return true;
-  });
+  const filteredTodos = todos.filter((todo) => matchesFilter(todo, filter));
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-4xl">
@@ -185,8 +211,9 @@ export default function Home() {
           <Dialog
             open={isFormOpen}
             onOpenChange={(open) => {
+              if (!open && isCreating) return;
               setIsFormOpen(open);
-              setFormError(null);
+              setCreateError(null);
             }}
           >
             <DialogTrigger asChild>
@@ -202,11 +229,12 @@ export default function Home() {
               <TodoForm
                 onSubmit={handleCreateTodo}
                 onCancel={() => {
+                  if (isCreating) return;
                   setIsFormOpen(false);
-                  setFormError(null);
+                  setCreateError(null);
                 }}
-                isLoading={isSubmitting}
-                error={formError}
+                isLoading={isCreating}
+                error={createError}
               />
             </DialogContent>
           </Dialog>
@@ -271,7 +299,7 @@ export default function Home() {
               onToggle={handleToggleTodo}
               onDelete={handleDeleteTodo}
               onEdit={(selected) => {
-                setFormError(null);
+                setEditError(null);
                 setEditingTodo(selected);
               }}
             />
@@ -290,9 +318,10 @@ export default function Home() {
         <Dialog
           open={!!editingTodo}
           onOpenChange={(open) => {
+            if (!open && isUpdating) return;
             if (!open) {
               setEditingTodo(null);
-              setFormError(null);
+              setEditError(null);
             }
           }}
         >
@@ -304,11 +333,12 @@ export default function Home() {
               todo={editingTodo}
               onSubmit={handleUpdateTodo}
               onCancel={() => {
+                if (isUpdating) return;
                 setEditingTodo(null);
-                setFormError(null);
+                setEditError(null);
               }}
-              isLoading={isSubmitting}
-              error={formError}
+              isLoading={isUpdating}
+              error={editError}
             />
           </DialogContent>
         </Dialog>

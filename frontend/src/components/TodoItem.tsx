@@ -25,10 +25,11 @@ const priorityColors = {
 export function TodoItem({ todo, onToggle, onDelete, onEdit }: TodoItemProps) {
   const [isUpdating, setIsUpdating] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const isBusy = isUpdating || isDeleting;
   const formattedDueDate = formatDueDate(todo.due_date);
 
   const handleToggle = async () => {
-    if (isUpdating || isDeleting) return;
+    if (isBusy) return;
     setIsUpdating(true);
     try {
       await onToggle(todo.id, !todo.completed);
@@ -38,7 +39,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }: TodoItemProps) {
   };
 
   const handleDelete = async () => {
-    if (isDeleting) return;
+    if (isBusy) return;
     setIsDeleting(true);
     try {
       await onDelete(todo.id);
@@ -54,7 +55,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }: TodoItemProps) {
           <Checkbox
             checked={todo.completed}
             onCheckedChange={handleToggle}
-            disabled={isUpdating || isDeleting}
+            disabled={isBusy}
             className="mt-1"
           />
           
@@ -71,7 +72,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }: TodoItemProps) {
                   variant="ghost"
                   size="icon"
                   onClick={() => onEdit(todo)}
-                  disabled={isDeleting}
+                  disabled={isBusy}
                   className="h-8 w-8"
                 >
                   <Edit className="h-4 w-4" />
@@ -80,7 +81,7 @@ export function TodoItem({ todo, onToggle, onDelete, onEdit }: TodoItemProps) {
                   variant="ghost"
                   size="icon"
                   onClick={handleDelete}
-                  disabled={isDeleting}
+                  disabled={isBusy}
                   className="h-8 w-8 text-destructive hover:text-destructive"
                 >
                   <Trash2 className="h-4 w-4" />
