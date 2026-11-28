@@ -6,12 +6,17 @@ import re
 
 
 def _parse_due_date(v):
-    if v is None or v == "":
+    if v is None:
         return None
     if isinstance(v, date) and not isinstance(v, datetime):
         return datetime(v.year, v.month, v.day)
-    if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
-        return datetime.strptime(v, "%Y-%m-%d")
+    if isinstance(v, str):
+        stripped = v.strip()
+        if stripped == "":
+            return None
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", stripped):
+            return datetime.strptime(stripped, "%Y-%m-%d")
+        return stripped
     return v
 
 
