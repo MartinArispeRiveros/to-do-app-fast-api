@@ -89,7 +89,7 @@ async def get_todos(
     check_database_available(request)
     try:
         # Validate priority if provided
-        if priority and priority not in ['low', 'medium', 'high']:
+        if priority is not None and priority not in ['low', 'medium', 'high']:
             raise HTTPException(status_code=400, detail="Priority must be one of: low, medium, high")
         
         return await TodoCRUD.get_todos(skip=skip, limit=limit, completed=completed, priority=priority)

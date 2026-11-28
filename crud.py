@@ -110,12 +110,14 @@ class TodoCRUD:
     @staticmethod
     def _format_todo_response(todo_doc: dict) -> TodoResponse:
         """Format MongoDB document to TodoResponse"""
+        raw_priority = todo_doc.get("priority")
+        priority = raw_priority if raw_priority in ("low", "medium", "high") else "medium"
         return TodoResponse(
             id=str(todo_doc["_id"]),
             title=todo_doc["title"],
             description=todo_doc.get("description"),
             completed=todo_doc["completed"],
-            priority=todo_doc.get("priority", "medium"),
+            priority=priority,
             due_date=todo_doc.get("due_date"),
             tags=todo_doc.get("tags", []),
             created_at=todo_doc["created_at"],
