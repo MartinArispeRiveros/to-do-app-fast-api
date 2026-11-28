@@ -20,7 +20,11 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
   const [description, setDescription] = useState(todo?.description || '');
   const [priority, setPriority] = useState<'low' | 'medium' | 'high'>(todo?.priority || 'medium');
   const [dueDate, setDueDate] = useState(
-    todo?.due_date ? new Date(todo.due_date).toISOString().split('T')[0] : ''
+    todo?.due_date
+      ? /^\d{4}-\d{2}-\d{2}/.test(todo.due_date)
+        ? todo.due_date.slice(0, 10)
+        : new Date(todo.due_date).toISOString().split('T')[0]
+      : ''
   );
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>(todo?.tags || []);
