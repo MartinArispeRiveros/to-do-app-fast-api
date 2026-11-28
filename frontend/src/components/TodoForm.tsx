@@ -32,7 +32,7 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading }: TodoFormProps)
       title,
       description: description || undefined,
       priority,
-      due_date: dueDate || undefined,
+      due_date: dueDate ? `${dueDate}T00:00:00` : undefined,
       tags,
     };
 

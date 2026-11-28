@@ -1,8 +1,19 @@
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional, List, Annotated
-from datetime import datetime
+from datetime import date, datetime
 from bson import ObjectId
 import re
+
+
+def _parse_due_date(v):
+    if v is None or v == "":
+        return None
+    if isinstance(v, date) and not isinstance(v, datetime):
+        return datetime(v.year, v.month, v.day)
+    if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+        return datetime.strptime(v, "%Y-%m-%d")
+    return v
+
 
 class TodoBase(BaseModel):
     title: str = Field(..., min_length=1, max_length=100)
@@ -12,6 +23,11 @@ class TodoBase(BaseModel):
     due_date: Optional[datetime] = None
     tags: List[str] = Field(default_factory=list)
     
+    @field_validator('due_date', mode='before')
+    @classmethod
+    def validate_due_date(cls, v):
+        return _parse_due_date(v)
+
     @field_validator('priority')
     @classmethod
     def validate_priority(cls, v):
@@ -30,6 +46,11 @@ class TodoUpdate(BaseModel):
     due_date: Optional[datetime] = None
     tags: Optional[List[str]] = None
     
+    @field_validator('due_date', mode='before')
+    @classmethod
+    def validate_due_date(cls, v):
+        return _parse_due_date(v)
+
     @field_validator('priority')
     @classmethod
     def validate_priority(cls, v):
