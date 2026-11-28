@@ -195,6 +195,8 @@ npm run docker:run
 | `API_HOST` | API host | `0.0.0.0` |
 | `API_PORT` | API port | `8000` |
 | `DEBUG` | Enable debug mode | `True` |
+| `CORS_ORIGINS` | Comma-separated allowed CORS origins | `http://localhost:3000,http://127.0.0.1:3000` |
+| `CORS_ALLOW_CREDENTIALS` | Allow credentials in CORS requests (forced `false` if `CORS_ORIGINS` includes `*`) | `true` |
 
 ## Contributing
 
