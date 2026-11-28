@@ -56,10 +56,12 @@ class TodoUpdate(BaseModel):
     def validate_due_date(cls, v):
         return _parse_due_date(v)
 
-    @field_validator('priority')
+    @field_validator('title', 'completed', 'priority', 'tags')
     @classmethod
-    def validate_priority(cls, v):
-        if v and v not in ['low', 'medium', 'high']:
+    def validate_non_nullable_fields(cls, v, info):
+        if v is None:
+            raise ValueError(f'{info.field_name} cannot be null')
+        if info.field_name == 'priority' and v not in ['low', 'medium', 'high']:
             raise ValueError('Priority must be one of: low, medium, high')
         return v
 
