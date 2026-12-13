@@ -5,7 +5,6 @@ import { TodoCreate, Todo } from '@/types/todo';
 import { extractDateInputValue } from '@/lib/date';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { AlertCircle, X } from 'lucide-react';
 
@@ -66,115 +65,110 @@ export function TodoForm({ todo, onSubmit, onCancel, isLoading, error }: TodoFor
   };
 
   return (
-    <Card className="w-full max-w-md mx-auto">
-      <CardHeader>
-        <CardTitle>{todo ? 'Edit Todo' : 'Create New Todo'}</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {error && (
-          <div
-            role="alert"
-            className="mb-4 flex items-center space-x-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
+    <div className="w-full">
+      {error && (
+        <div
+          role="alert"
+          className="mb-4 flex items-center space-x-2 rounded-md border border-destructive/50 bg-destructive/10 p-3 text-sm text-destructive"
+        >
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="title" className="block text-sm font-medium mb-1">
+            Title *
+          </label>
+          <Input
+            id="title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Enter todo title"
+            maxLength={100}
+            required
+          />
+        </div>
+
+        <div>
+          <label htmlFor="description" className="block text-sm font-medium mb-1">
+            Description
+          </label>
+          <Input
+            id="description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Enter description (optional)"
+            maxLength={500}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="priority" className="block text-sm font-medium mb-1">
+            Priority
+          </label>
+          <select
+            id="priority"
+            value={priority}
+            onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high')}
+            className="w-full p-2 border border-input rounded-md bg-background"
           >
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="title" className="block text-sm font-medium mb-1">
-              Title *
-            </label>
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+
+        <div>
+          <label htmlFor="dueDate" className="block text-sm font-medium mb-1">
+            Due Date
+          </label>
+          <Input
+            id="dueDate"
+            type="date"
+            value={dueDate}
+            onChange={(e) => setDueDate(e.target.value)}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="tags" className="block text-sm font-medium mb-1">
+            Tags
+          </label>
+          <div className="flex space-x-2 mb-2">
             <Input
-              id="title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Enter todo title"
-              maxLength={100}
-              required
+              id="tags"
+              value={tagInput}
+              onChange={(e) => setTagInput(e.target.value)}
+              onKeyDown={handleTagKeyDown}
+              placeholder="Add a tag"
             />
-          </div>
-
-          <div>
-            <label htmlFor="description" className="block text-sm font-medium mb-1">
-              Description
-            </label>
-            <Input
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Enter description (optional)"
-              maxLength={500}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="priority" className="block text-sm font-medium mb-1">
-              Priority
-            </label>
-            <select
-              id="priority"
-              value={priority}
-              onChange={(e) => setPriority(e.target.value as 'low' | 'medium' | 'high')}
-              className="w-full p-2 border border-input rounded-md bg-background"
-            >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="dueDate" className="block text-sm font-medium mb-1">
-              Due Date
-            </label>
-            <Input
-              id="dueDate"
-              type="date"
-              value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="tags" className="block text-sm font-medium mb-1">
-              Tags
-            </label>
-            <div className="flex space-x-2 mb-2">
-              <Input
-                id="tags"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={handleTagKeyDown}
-                placeholder="Add a tag"
-              />
-              <Button type="button" onClick={addTag} variant="outline">
-                Add
-              </Button>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {tags.map((tag) => (
-                <Badge key={tag} variant="outline" className="flex items-center gap-1">
-                  {tag}
-                  <X
-                    className="h-3 w-3 cursor-pointer"
-                    onClick={() => removeTag(tag)}
-                  />
-                </Badge>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex space-x-2 pt-4">
-            <Button type="submit" disabled={isLoading || !title.trim()}>
-              {isLoading ? 'Saving...' : todo ? 'Update' : 'Create'}
-            </Button>
-            <Button type="button" variant="outline" onClick={onCancel} disabled={isLoading}>
-              Cancel
+            <Button type="button" onClick={addTag} variant="outline">
+              Add
             </Button>
           </div>
-        </form>
-      </CardContent>
-    </Card>
+          <div className="flex flex-wrap gap-1">
+            {tags.map((tag) => (
+              <Badge key={tag} variant="outline" className="flex items-center gap-1">
+                {tag}
+                <X
+                  className="h-3 w-3 cursor-pointer"
+                  onClick={() => removeTag(tag)}
+                />
+              </Badge>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex space-x-2 pt-4">
+          <Button type="submit" disabled={isLoading || !title.trim()}>
+            {isLoading ? 'Saving...' : todo ? 'Update' : 'Create'}
+          </Button>
+          <Button type="button" variant="outline" onClick={onCancel} disabled={isLoading}>
+            Cancel
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }

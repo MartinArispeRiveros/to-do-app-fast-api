@@ -7,7 +7,6 @@ import pytest
 from bson import ObjectId
 from pydantic import ValidationError
 
-from crud import TodoCRUD
 from main import app
 from models import TodoUpdate
 

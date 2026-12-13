@@ -1,10 +1,13 @@
 from pydantic import BaseModel, Field, field_validator
-from typing import Optional, List, Annotated, Literal
-from datetime import date, datetime
-from bson import ObjectId
+from typing import Optional, List, Literal
+from datetime import date, datetime, timezone
 import re
 
 Priority = Literal["low", "medium", "high"]
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 def _parse_due_date(v):
@@ -103,8 +106,8 @@ class TodoUpdate(BaseModel):
 
 class Todo(TodoBase):
     id: Optional[str] = Field(default=None, alias="_id")
-    created_at: datetime = Field(default_factory=datetime.utcnow)
-    updated_at: datetime = Field(default_factory=datetime.utcnow)
+    created_at: datetime = Field(default_factory=_utc_now)
+    updated_at: datetime = Field(default_factory=_utc_now)
 
     model_config = {
         "populate_by_name": True,

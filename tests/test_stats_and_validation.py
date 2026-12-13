@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from crud import TodoCRUD
 from main import app
-from models import TodoCreate, TodoResponse, TodoUpdate
+from models import Todo, TodoCreate, TodoResponse, TodoUpdate
 
 
 def _request(method: str, url: str, **kwargs) -> httpx.Response:
@@ -259,5 +259,12 @@ class TestAtomicStatsAndErrorHandling:
         assert resp.title == "New Task"
         assert resp.tags == ["a"]
         assert resp.created_at == resp.updated_at
+        assert resp.created_at.tzinfo == timezone.utc
+        assert resp.updated_at.tzinfo == timezone.utc
         assert resp.created_at.microsecond % 1000 == 0
         col.find_one.assert_not_awaited()
+
+    def test_todo_model_default_timestamps_are_timezone_aware_utc(self):
+        todo = Todo(title="Timezone-aware task")
+        assert todo.created_at.tzinfo == timezone.utc
+        assert todo.updated_at.tzinfo == timezone.utc

@@ -1,9 +1,9 @@
 import logging
 from typing import List, Optional
 from bson import ObjectId
-from datetime import datetime
+from datetime import datetime, timezone
 from pymongo import ReturnDocument
-from models import Todo, TodoCreate, TodoUpdate, TodoResponse
+from models import TodoCreate, TodoUpdate, TodoResponse
 from database import get_todos_collection
 
 logger = logging.getLogger(__name__)
@@ -11,8 +11,8 @@ VALID_PRIORITIES = ("low", "medium", "high")
 
 
 def _bson_utc_now() -> datetime:
-    """Return current UTC datetime truncated to millisecond precision to match BSON Date storage"""
-    now = datetime.utcnow()
+    """Return current UTC datetime truncated to millisecond precision."""
+    now = datetime.now(timezone.utc)
     return now.replace(microsecond=(now.microsecond // 1000) * 1000)
 
 
