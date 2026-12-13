@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -268,3 +268,102 @@ class TestAtomicStatsAndErrorHandling:
         todo = Todo(title="Timezone-aware task")
         assert todo.created_at.tzinfo == timezone.utc
         assert todo.updated_at.tzinfo == timezone.utc
+
+    def test_read_and_update_normalize_naive_mongodb_timestamps_to_utc(self):
+        oid = ObjectId()
+        naive_ts = datetime(2026, 11, 20, 12, 30, 45, 123000)
+        stored_doc = {
+            "_id": oid,
+            "title": "Stored in Mongo",
+            "description": None,
+            "completed": False,
+            "priority": "medium",
+            "due_date": datetime(2026, 12, 1, 0, 0, 0),
+            "tags": [],
+            "created_at": naive_ts,
+            "updated_at": naive_ts,
+        }
+
+        class FakeCursor:
+            def __init__(self, docs):
+                self._docs = docs
+
+            def skip(self, _n):
+                return self
+
+            def limit(self, _n):
+                return self
+
+            def sort(self, _field, _direction):
+                return self
+
+            async def to_list(self, length):
+                return list(self._docs)
+
+        class FakeCollection:
+            def __init__(self, doc):
+                self.doc = dict(doc)
+
+            async def find_one(self, query):
+                if query.get("_id") == self.doc["_id"]:
+                    return dict(self.doc)
+                return None
+
+            def find(self, _filter):
+                return FakeCursor([dict(self.doc)])
+
+            async def find_one_and_update(self, query, update, return_document=None):
+                if query.get("_id") != self.doc["_id"]:
+                    return None
+                # Simulate PyMongo default tz_aware=False returning naive UTC after storage
+                updates = dict(update.get("$set", {}))
+                self.last_written_updated_at = updates.get("updated_at")
+                if isinstance(updates.get("updated_at"), datetime):
+                    updates["updated_at"] = updates["updated_at"].astimezone(timezone.utc).replace(tzinfo=None)
+                self.doc.update(updates)
+                return dict(self.doc)
+
+        col = FakeCollection(stored_doc)
+
+        async def fake_get_col():
+            return col
+
+        with patch("crud.get_todos_collection", fake_get_col):
+            fetched = asyncio.run(TodoCRUD.get_todo(str(oid)))
+            listed = asyncio.run(TodoCRUD.get_todos())
+            get_one_resp = _request("GET", f"/todos/{oid}")
+            get_all_resp = _request("GET", "/todos")
+            updated = asyncio.run(TodoCRUD.update_todo(str(oid), TodoUpdate(title="Renamed")))
+
+        expected_utc = naive_ts.replace(tzinfo=timezone.utc)
+        assert fetched.created_at == expected_utc
+        assert fetched.updated_at == expected_utc
+        assert fetched.created_at.tzinfo == timezone.utc
+        assert listed[0].created_at == expected_utc
+        assert listed[0].updated_at.tzinfo == timezone.utc
+
+        # Wire format consistently emits UTC 'Z' suffix across GET endpoints
+        assert get_one_resp.status_code == 200
+        assert get_one_resp.json()["created_at"] == "2026-11-20T12:30:45.123000Z"
+        assert get_one_resp.json()["updated_at"] == "2026-11-20T12:30:45.123000Z"
+        assert get_all_resp.status_code == 200
+        assert get_all_resp.json()[0]["created_at"] == "2026-11-20T12:30:45.123000Z"
+
+        # update_todo writes millisecond-truncated UTC-aware updated_at and reads back UTC-aware
+        assert col.last_written_updated_at.tzinfo == timezone.utc
+        assert col.last_written_updated_at.microsecond % 1000 == 0
+        assert updated.created_at == expected_utc
+        assert updated.updated_at.tzinfo == timezone.utc
+        assert updated.updated_at >= updated.created_at
+
+        # Offset-aware non-UTC timestamps are converted to UTC
+        offset_tz = timezone(timedelta(hours=-4))
+        formatted = TodoCRUD._format_todo_response(
+            {
+                **stored_doc,
+                "created_at": datetime(2026, 11, 20, 8, 30, 45, tzinfo=offset_tz),
+                "updated_at": datetime(2026, 11, 20, 8, 30, 45, tzinfo=offset_tz),
+            }
+        )
+        assert formatted.created_at == datetime(2026, 11, 20, 12, 30, 45, tzinfo=timezone.utc)
+        assert formatted.created_at.tzinfo == timezone.utc

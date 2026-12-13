@@ -1,5 +1,5 @@
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -84,12 +84,17 @@ class TestTodoUpdateCRUDAndAPI:
         assert body["description"] is None
         assert body["due_date"] is None
         assert body["title"] == "Original"
+        assert body["created_at"] == "2026-11-20T12:00:00Z"
+        assert body["updated_at"].endswith("Z")
+        written_updated_at = col.docs[oid]["updated_at"]
+        assert written_updated_at.tzinfo == timezone.utc
+        assert written_updated_at.microsecond % 1000 == 0
         assert col.update_calls == 1
 
     def test_empty_noop_update_returns_200_and_preserves_updated_at(self):
         oid = ObjectId()
         doc = _sample_doc(oid)
-        original_updated_at = doc["updated_at"].isoformat()
+        expected_updated_at = "2026-11-20T12:00:00Z"
         col = FakeCollection([doc])
 
         async def fake_col():
@@ -99,13 +104,13 @@ class TestTodoUpdateCRUDAndAPI:
             resp = _request("PUT", f"/todos/{oid}", json={})
 
         assert resp.status_code == 200
-        assert resp.json()["updated_at"] == original_updated_at
+        assert resp.json()["updated_at"] == expected_updated_at
         assert col.update_calls == 0
 
     def test_unchanged_fields_noop_update_returns_200_and_preserves_updated_at(self):
         oid = ObjectId()
         doc = _sample_doc(oid)
-        original_updated_at = doc["updated_at"].isoformat()
+        expected_updated_at = "2026-11-20T12:00:00Z"
         col = FakeCollection([doc])
 
         async def fake_col():
@@ -123,7 +128,7 @@ class TestTodoUpdateCRUDAndAPI:
             resp = _request("PUT", f"/todos/{oid}", json=payload)
 
         assert resp.status_code == 200
-        assert resp.json()["updated_at"] == original_updated_at
+        assert resp.json()["updated_at"] == expected_updated_at
         assert col.update_calls == 0
 
     def test_unknown_and_invalid_ids_return_404(self):

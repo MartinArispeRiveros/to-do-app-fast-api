@@ -16,6 +16,15 @@ def _bson_utc_now() -> datetime:
     return now.replace(microsecond=(now.microsecond // 1000) * 1000)
 
 
+def _ensure_utc(value):
+    """Normalize naive or offset-aware datetimes to timezone-aware UTC."""
+    if not isinstance(value, datetime):
+        return value
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 class TodoCRUD:
     @staticmethod
     async def create_todo(todo_data: TodoCreate) -> TodoResponse:
@@ -185,6 +194,6 @@ class TodoCRUD:
             priority=priority,
             due_date=todo_doc.get("due_date"),
             tags=todo_doc.get("tags", []),
-            created_at=todo_doc["created_at"],
-            updated_at=todo_doc["updated_at"]
+            created_at=_ensure_utc(todo_doc["created_at"]),
+            updated_at=_ensure_utc(todo_doc["updated_at"]),
         )
